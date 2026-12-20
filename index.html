@@ -20,7 +20,10 @@ h2{font-size:18px;margin:4px 0 8px}
 <div id="status" class="meta"></div></div>
 <div id="result"></div>
 </div><script>
-const INSTANCES=["https://inv.nadeko.net","https://invidious.nerdvpn.de","https://invidious.jing.rocks","https://iv.melmac.space","https://invidious.privacyredirect.com"];
+const FALLBACK=["https://yt.chocolatemoo53.com","https://inv.nadeko.net","https://invidious.nerdvpn.de"];
+async function instances(){try{const r=await fetch("https://api.invidious.io/instances.json?sort_by=type,users");
+ const list=await r.json();const ok=list.filter(([,i])=>i.type==="https"&&i.api&&i.cors).map(([,i])=>i.uri);
+ return [...new Set([...ok,...FALLBACK])]}catch(e){return FALLBACK}}
 const $=id=>document.getElementById(id);
 function vid(u){try{const x=new URL(u.trim());if(x.hostname.includes("youtu.be"))return x.pathname.slice(1);
 if(x.searchParams.get("v"))return x.searchParams.get("v");
@@ -33,7 +36,7 @@ $("go").onclick=async()=>{
  const id=vid($("url").value);const st=$("status"),res=$("result");res.innerHTML="";
  if(!id){st.innerHTML='<span class="err">看不懂這個連結</span>';return}
  $("go").disabled=true;let data=null,lastErr="";
- for(const base of INSTANCES){st.textContent="解析中…（"+new URL(base).hostname+"）";
+ for(const base of await instances()){st.textContent="解析中…（"+new URL(base).hostname+"）";
   try{const r=await fetch(base+"/api/v1/videos/"+id+"?fields=title,author,lengthSeconds,videoThumbnails,formatStreams,adaptiveFormats,captions");
    if(!r.ok)throw new Error("HTTP "+r.status);data=await r.json();if(data.error)throw new Error(data.error);break}
   catch(e){lastErr=e.message}}
