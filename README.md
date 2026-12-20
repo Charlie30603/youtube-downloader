@@ -1,1 +1,7 @@
-# youtube-downloader
+# YouTube 影片下載
+
+貼上 YouTube 連結，選畫質下載的靜態網頁（GitHub Pages 版）。
+
+- 解析在瀏覽器端進行，走公開 Invidious 備援站，無後端。
+- 影音合併檔可直接播放；高畫質多為無聲影片軌，需另配音訊。
+- 只下載自己有權利或已授權的影片。

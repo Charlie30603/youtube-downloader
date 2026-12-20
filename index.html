@@ -1,0 +1,59 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YouTube 影片下載</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#0b0b12;color:#f5f5f7}
+.wrap{max-width:860px;margin:auto;padding:28px 18px 60px}h1{font-size:32px;margin:8px 0 4px}.sub{color:#a1a1aa;margin-bottom:22px}
+.card{background:#171722;border:1px solid #2a2a3a;border-radius:18px;padding:18px;margin:14px 0}
+.row{display:flex;gap:10px}input{flex:1;padding:14px;border-radius:12px;border:1px solid #333;background:#0f0f18;color:#fff;font-size:16px;min-width:0}
+button{padding:14px 20px;border:0;border-radius:12px;background:#ff0033;color:#fff;font-weight:700;cursor:pointer;font-size:16px}
+button:disabled{opacity:.5}.ghost{background:#262636}
+img.thumb{width:100%;border-radius:14px;aspect-ratio:16/9;object-fit:cover;background:#222}
+.fmt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #262636}
+.fmt:last-child{border:0}.fmt a{background:#fff;color:#111;text-decoration:none;padding:9px 16px;border-radius:10px;font-weight:700;white-space:nowrap}
+.meta{color:#a1a1aa;font-size:14px}.err{color:#ff8fa3;white-space:pre-wrap}.note{color:#8e8e93;font-size:13px;line-height:1.6}
+h2{font-size:18px;margin:4px 0 8px}
+</style></head><body><div class="wrap">
+<h1>📥 YouTube 影片下載</h1><div class="sub">貼上連結，選畫質下載。GitHub Pages 靜態版，解析在你的瀏覽器進行。</div>
+<div class="card"><div class="row"><input id="url" placeholder="貼上 YouTube / Shorts / youtu.be 連結" inputmode="url">
+<button class="ghost" id="paste">貼上</button><button id="go">解析</button></div>
+<p class="note">只下載自己有權利或已授權的影片。高畫質多為影片軌（無聲）需另配音訊；標「影音」者可直接播放。解析走公開 Invidious 備援站，個別影片可能被 YouTube 擋下。</p>
+<div id="status" class="meta"></div></div>
+<div id="result"></div>
+</div><script>
+const INSTANCES=["https://inv.nadeko.net","https://invidious.nerdvpn.de","https://invidious.jing.rocks","https://iv.melmac.space","https://invidious.privacyredirect.com"];
+const $=id=>document.getElementById(id);
+function vid(u){try{const x=new URL(u.trim());if(x.hostname.includes("youtu.be"))return x.pathname.slice(1);
+if(x.searchParams.get("v"))return x.searchParams.get("v");
+const m=x.pathname.match(/\/(shorts|live|embed)\/([\w-]{6,})/);if(m)return m[2];}catch(e){}
+const m=u.match(/[\w-]{11}/);return m?m[0]:null}
+const fmtSize=b=>!b?"":(b>1e9?(b/1e9).toFixed(2)+" GB":b>1e6?(b/1e6).toFixed(1)+" MB":Math.round(b/1e3)+" KB");
+$("paste").onclick=async()=>{try{$("url").value=await navigator.clipboard.readText()}catch(e){$("status").textContent="讀不到剪貼簿，請手動貼上"}};
+$("url").addEventListener("keydown",e=>{if(e.key==="Enter")$("go").click()});
+$("go").onclick=async()=>{
+ const id=vid($("url").value);const st=$("status"),res=$("result");res.innerHTML="";
+ if(!id){st.innerHTML='<span class="err">看不懂這個連結</span>';return}
+ $("go").disabled=true;let data=null,lastErr="";
+ for(const base of INSTANCES){st.textContent="解析中…（"+new URL(base).hostname+"）";
+  try{const r=await fetch(base+"/api/v1/videos/"+id+"?fields=title,author,lengthSeconds,videoThumbnails,formatStreams,adaptiveFormats,captions");
+   if(!r.ok)throw new Error("HTTP "+r.status);data=await r.json();if(data.error)throw new Error(data.error);break}
+  catch(e){lastErr=e.message}}
+ $("go").disabled=false;
+ if(!data){st.innerHTML='<span class="err">解析失敗：'+lastErr+'\n這支可能被 YouTube 機器人檢查擋下，或備援站暫時不可用，稍後再試。</span>';return}
+ st.textContent="";
+ const thumb=(data.videoThumbnails||[]).sort((a,b)=>b.width-a.width)[0];
+ const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+ let h='<div class="card">'+(thumb?'<img class="thumb" src="'+thumb.url+'">':'')+'<h2>'+esc(data.title)+'</h2><div class="meta">'+esc(data.author)+'</div></div>';
+ const sec=(title,items)=>{if(!items.length)return"";return '<div class="card"><h2>'+title+'</h2>'+items.map(f=>
+  '<div class="fmt"><div>'+esc(f.label)+'<div class="meta">'+esc(f.meta)+'</div></div><a href="'+f.url+'" target="_blank" rel="noopener" download>下載</a></div>').join("")+'</div>'};
+ const combined=(data.formatStreams||[]).map(f=>({label:(f.qualityLabel||f.quality||"")+" 影音",meta:(f.container||"")+" "+fmtSize(+f.size||0),url:f.url}));
+ const vids=(data.adaptiveFormats||[]).filter(f=>(f.type||"").startsWith("video"))
+   .sort((a,b)=>(parseInt(b.qualityLabel)||0)-(parseInt(a.qualityLabel)||0))
+   .map(f=>({label:(f.qualityLabel||"")+" 影片（無聲）",meta:(f.container||"")+" "+fmtSize(+f.clen||0),url:f.url}));
+ const auds=(data.adaptiveFormats||[]).filter(f=>(f.type||"").startsWith("audio"))
+   .map(f=>({label:"音訊 "+(f.audioQuality||"")+" "+(f.bitrate?Math.round(f.bitrate/1000)+"kbps":""),meta:(f.container||"")+" "+fmtSize(+f.clen||0),url:f.url}));
+ const caps=(data.captions||[]).map(c=>({label:"字幕 "+(c.label||c.language_code),meta:"",url:c.url.startsWith("http")?c.url:"https://www.youtube.com"+c.url}));
+ h+=sec("影片＋聲音（直接播放）",combined)+sec("高畫質影片軌（無聲，另配音訊）",vids)+sec("純音訊",auds)+sec("字幕",caps);
+ if(thumb)h+=sec("縮圖",[{label:"最高解析度縮圖",meta:thumb.width+"×"+thumb.height,url:thumb.url}]);
+ res.innerHTML=h||'<div class="card">沒有可下載格式</div>';
+};
+</script></body></html>
